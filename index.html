@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4f46e5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Delta">
+<meta name="robots" content="noindex, nofollow">
+<title>Delta 2027</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #111827; color: #e5e7eb; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: none; background: #fff; }
+  .box { max-width: 460px; margin: 0 auto; padding: max(28px, env(safe-area-inset-top)) 22px 28px; }
+  .logo { width: 72px; height: 72px; border-radius: 18px; display: block; margin: 10px 0 14px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p, li { color: #cbd5e1; }
+  input { width: 100%; box-sizing: border-box; font-size: 15px; padding: 12px 14px; border-radius: 14px; border: 1px solid #374151; background: #1f2937; color: #fff; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; padding: 12px 18px; margin: 10px 8px 0 0; cursor: pointer; background: #4f46e5; color: #fff; }
+  button.g { background: #374151; }
+  .err { color: #fca5a5; min-height: 1.4em; }
+  #bar { position: fixed; left: 50%; transform: translateX(-50%); top: max(6px, env(safe-area-inset-top)); z-index: 9; display: none; gap: 6px; background: rgba(17, 24, 39, .92); padding: 6px; border-radius: 999px; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
+  #bar button { margin: 0; padding: 8px 12px; font-size: 13px; }
+  #grip { position: fixed; top: 0; left: 50%; transform: translateX(-50%); width: 70px; height: 14px; z-index: 8; }
+  #load { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; background: #111827; z-index: 7; }
+  #load img { width: 64px; height: 64px; border-radius: 16px; animation: p 1.4s ease-in-out infinite; }
+  @keyframes p { 50% { transform: scale(.9); opacity: .7; } }
+</style>
+</head>
+<body>
+<div id="setup" class="box" style="display:none">
+  <img class="logo" src="icon-192.png" alt="">
+  <h1>Delta 2027 einrichten</h1>
+  <p>Füge einmalig die Adresse deiner Delta-Web-App ein (endet auf <b>/exec</b>).<br>
+  Zu finden in Apps Script: <i>Bereitstellen → Bereitstellungen verwalten → Web-App → URL kopieren</i>.</p>
+  <input id="url" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
+  <div class="err" id="err"></div>
+  <button id="save">Speichern &amp; öffnen</button>
+  <p style="font-size:13px;margin-top:22px">🔒 Die Adresse wird nur auf diesem Gerät gespeichert – nicht auf GitHub.<br>
+  Danach im Chrome-Menü <b>⋮ → „App installieren"</b> bzw. „Zum Startbildschirm hinzufügen".</p>
+</div>
+<div id="load"><img src="icon-192.png" alt=""><div>Delta wird geladen …</div></div>
+<div id="grip" title="Menü"></div>
+<div id="bar">
+  <button id="bReload">⟳ Neu laden</button>
+  <button id="bOpen" class="g">↗ Im Browser</button>
+  <button id="bSet" class="g">⚙︎ Adresse</button>
+  <button id="bX" class="g">✕</button>
+</div>
+<iframe id="app" title="Delta 2027" allow="microphone; camera; geolocation; clipboard-read; clipboard-write; fullscreen" referrerpolicy="no-referrer-when-downgrade"></iframe>
+<script>
+(function () {
+  var KEY = 'DELTA_EXEC_URL';
+  var $ = function (id) { return document.getElementById(id); };
+  var store = { get: function () { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }, set: function (v) { try { v ? localStorage.setItem(KEY, v) : localStorage.removeItem(KEY); } catch (e) {} } };
+  var ok = function (u) { return /^https:\/\/script\.google\.com\/(a\/[^\/]+\/)?macros\/s\/[A-Za-z0-9_-]+\/(exec|dev)(\?.*)?$/.test(u); };
+  function setup(msg) { $('app').style.display = 'none'; $('load').style.display = 'none'; $('setup').style.display = 'block'; $('url').value = store.get(); $('err').textContent = msg || ''; }
+  function open() {
+    var u = store.get(); if (!ok(u)) return setup();
+    $('setup').style.display = 'none'; $('load').style.display = 'flex';
+    var f = $('app'); f.style.display = 'block';
+    var t = setTimeout(function () { $('load').style.display = 'none'; showBar(); }, 20000);
+    f.onload = function () { clearTimeout(t); setTimeout(function () { $('load').style.display = 'none'; }, 300); };
+    f.src = u;
+  }
+  var hideT;
+  function showBar() { $('bar').style.display = 'flex'; clearTimeout(hideT); hideT = setTimeout(function () { $('bar').style.display = 'none'; }, 6000); }
+  $('save').onclick = function () {
+    var u = $('url').value.trim();
+    if (!ok(u)) { $('err').textContent = 'Das sieht nicht wie eine Apps-Script-Web-App-Adresse aus (…/macros/s/…/exec).'; return; }
+    store.set(u); open();
+  };
+  $('url').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('save').click(); });
+  $('grip').addEventListener('click', showBar);
+  $('bReload').onclick = function () { $('bar').style.display = 'none'; open(); };
+  $('bOpen').onclick = function () { window.open(store.get(), '_blank'); };
+  $('bSet').onclick = function () { $('bar').style.display = 'none'; setup(); };
+  $('bX').onclick = function () { $('bar').style.display = 'none'; };
+  if (location.hash === '#setup') setup(); else open();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+})();
+</script>
+</body>
+</html>
