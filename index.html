@@ -80,6 +80,44 @@
   $('bOpen').onclick = function () { window.open(store.get(), '_blank'); };
   $('bSet').onclick = function () { $('bar').style.display = 'none'; setup(); };
   $('bX').onclick = function () { $('bar').style.display = 'none'; };
+  /* ---------- Brücke zu Delta: Teilen, Kurzbefehle, App-Symbol-Zahl, Bildschirm an ---------- */
+  var ready = false, pending = [], wake = null;
+  var params = new URLSearchParams(location.search);
+  function sendAll(w, msg) { try { w.postMessage(msg, '*'); } catch (e) {} try { for (var i = 0; i < w.frames.length; i++) sendAll(w.frames[i], msg); } catch (e) {} }
+  function toDelta(msg) { msg.deltaShell = 1; if (ready) sendAll($('app').contentWindow, msg); else pending.push(msg); }
+  window.addEventListener('message', function (e) {
+    var d = e.data; if (!d || d.delta !== 1) return;
+    if (!/^https:\/\/([a-z0-9-]+\.)*(googleusercontent\.com|script\.google\.com)$/.test(e.origin)) return;
+    if (d.type === 'ready') { ready = true; $('load').style.display = 'none'; pending.splice(0).forEach(function (m) { sendAll($('app').contentWindow, m); }); }
+    if (d.type === 'badge' && 'setAppBadge' in navigator) { try { d.n > 0 ? navigator.setAppBadge(d.n) : navigator.clearAppBadge(); } catch (x) {} }
+    if (d.type === 'wake') setWake(!!d.on);
+  });
+  function setWake(on) {
+    if (!('wakeLock' in navigator)) return;
+    if (on && !wake) navigator.wakeLock.request('screen').then(function (l) { wake = l; l.addEventListener('release', function () { wake = null; }); }).catch(function () {});
+    if (!on && wake) { try { wake.release(); } catch (e) {} wake = null; }
+  }
+  var wantWake = false;
+  window.addEventListener('message', function (e) { if (e.data && e.data.delta === 1 && e.data.type === 'wake') wantWake = !!e.data.on; });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && wantWake) setWake(true); });
+  if (params.get('go')) toDelta({ type: 'go', tab: params.get('go') });
+  if (params.get('share') && 'caches' in window) {
+    caches.open('delta-share').then(function (c) {
+      return c.match('./__share/meta').then(function (r) { return r ? r.json() : null; }).then(function (meta) {
+        if (!meta) return;
+        return Promise.all(meta.files.map(function (f) {
+          return c.match(f.key).then(function (r) { return r ? r.blob() : null; }).then(function (b) {
+            return b ? new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res({ name: f.name, type: f.type || b.type, data: fr.result }); }; fr.readAsDataURL(b); }) : null;
+          });
+        })).then(function (files) {
+          toDelta({ type: 'share', title: meta.title, text: meta.text, url: meta.url, files: files.filter(Boolean) });
+          return c.keys().then(function (ks) { ks.forEach(function (k) { c.delete(k); }); });
+        });
+      });
+    }).catch(function () {});
+  }
+  if (params.get('go') || params.get('share')) try { history.replaceState(null, '', location.pathname); } catch (e) {}
+
   if (location.hash === '#setup') setup(); else open();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
 })();
